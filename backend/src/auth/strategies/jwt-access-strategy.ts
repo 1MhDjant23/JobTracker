@@ -1,6 +1,6 @@
 import { PassportStrategy } from '@nestjs/passport';
 import { Strategy, ExtractJwt } from 'passport-jwt';
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccessStrategyResult } from '../auth.types';
 
@@ -17,6 +17,9 @@ export class JwtAccessStrategy extends PassportStrategy(
     });
   }
   validate(payload: { sub: string; type: string }): AccessStrategyResult {
+    if (payload.type !== 'access') {
+      throw new UnauthorizedException('Invalid token type');
+    }
     return {
       sub: payload.sub,
     };

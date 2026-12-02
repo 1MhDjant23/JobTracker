@@ -18,7 +18,7 @@ import type {
   LoginControllerResult,
   RefreshStrategyResult,
 } from './auth.types';
-import type { Response } from 'express';
+import type { CookieOptions, Response } from 'express';
 import { ConfigService } from '@nestjs/config';
 import { JwtRefreshGuard } from './guards/jwt-refresh-guard';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
@@ -31,6 +31,20 @@ export class AuthController {
     private readonly confgService: ConfigService,
   ) {}
 
+  private getRefreshCookieOptions(includeMaxAge = true): CookieOptions {
+    const isProd = this.confgService.getOrThrow<string>('MODE') === 'PROD';
+    const refreshExpirationSec = Number(
+      this.confgService.getOrThrow<number>('REFRESH_EXPIRATION'),
+    );
+    return {
+      httpOnly: true,
+      secure: isProd,
+      sameSite: 'strict',
+      path: '/',
+      ...(includeMaxAge ? { maxAge: refreshExpirationSec * 1000 } : {}),
+    };
+  }
+
   @Post('login')
   async login(
     @Body() dto: LoginDto,
@@ -42,13 +56,11 @@ export class AuthController {
       userAgent,
     });
 
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: this.confgService.getOrThrow<string>('MODE') === 'PROD',
-      sameSite: 'strict',
-      path: '/',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie(
+      'refreshToken',
+      refreshToken,
+      this.getRefreshCookieOptions(true),
+    );
     return {
       data: {
         accessToken,
@@ -74,13 +86,7 @@ export class AuthController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<ApiResponse<null>> {
     await this.authService.logout(refreshId);
-    res.clearCookie('refreshToken', {
-      httpOnly: true,
-      secure: this.confgService.getOrThrow<string>('MODE') === 'PROD',
-      path: '/',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.clearCookie('refreshToken', this.getRefreshCookieOptions(false));
     return {
       data: null,
       message: 'Logged out successfully',
@@ -98,12 +104,11 @@ export class AuthController {
       userPayload,
       userAgent,
     );
-    res.cookie('refreshToken', refreshToken, {
-      httpOnly: true,
-      secure: this.confgService.getOrThrow<string>('MODE') === 'PROD',
-      sameSite: 'strict',
-      maxAge: 7 * 24 * 60 * 60 * 1000,
-    });
+    res.cookie(
+      'refreshToken',
+      refreshToken,
+      this.getRefreshCookieOptions(true),
+    );
     return {
       data: { accessToken: accessToken },
       message: 'Refreshed successfully',

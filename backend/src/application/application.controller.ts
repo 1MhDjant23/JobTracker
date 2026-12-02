@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Post,
   UseGuards,
@@ -8,7 +9,6 @@ import {
   ParseUUIDPipe,
   Patch,
   Delete,
-  NotFoundException,
 } from '@nestjs/common';
 import { ApplicationService } from './application.service';
 import { ApiResponse } from '../../../packages/contracts/src/common';
@@ -16,7 +16,6 @@ import { JwtAccessGuard } from 'src/auth/guards/jwt-access.guard';
 import { CurrentUser } from 'src/common/decorators/current-user.decorator';
 import type { AccessStrategyResult } from 'src/auth/auth.types';
 import { SaveApplicationDto, UpdateApplicationDto } from './dto/save.dto';
-import { JwtAccessStrategy } from 'src/auth/strategies/jwt-access-strategy';
 import {
   ApplicationCard,
   ApplicationDetaill,
@@ -78,7 +77,7 @@ export class ApplicationController {
     @Body() dto: UpdateApplicationDto,
   ): Promise<ApiResponse<null>> {
     if (!dto || Object.keys(dto).length === 0) {
-      throw new NotFoundException('No data provided for update.');
+      throw new BadRequestException('No data provided for update.');
     }
     await this.applicationService.updateApplication(dto, id, user.sub);
 

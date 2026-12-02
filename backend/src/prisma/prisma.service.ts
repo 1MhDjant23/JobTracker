@@ -1,4 +1,9 @@
-import { Injectable, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  OnModuleDestroy,
+  OnModuleInit,
+} from '@nestjs/common';
 import { PrismaClient } from '../../generated/prisma/client';
 import { Pool } from 'pg';
 import { PrismaPg } from '@prisma/adapter-pg';
@@ -8,6 +13,9 @@ export class PrismaService
   extends PrismaClient
   implements OnModuleInit, OnModuleDestroy
 {
+  private readonly logger = new Logger(PrismaService.name);
+  private readonly pool: Pool;
+
   constructor() {
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
@@ -15,16 +23,17 @@ export class PrismaService
 
     const adapter = new PrismaPg(pool);
     super({ adapter });
+    this.pool = pool;
   }
 
-  onModuleInit() {
-    this.$connect()
-      .then(() => console.log('DB Connected successfully.'))
-      .catch((err) => console.log(err));
+  async onModuleInit() {
+    await this.$connect();
+    this.logger.log('DB Connected successfully.');
   }
-  onModuleDestroy() {
-    this.$disconnect()
-      .then(() => console.log('DB Disconnected'))
-      .catch((err) => console.log(err));
+
+  async onModuleDestroy() {
+    await this.$disconnect();
+    await this.pool.end();
+    this.logger.log('DB Disconnected.');
   }
 }

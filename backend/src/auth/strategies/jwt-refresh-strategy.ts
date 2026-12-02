@@ -18,12 +18,13 @@ export class JwtRefreshStrategy extends PassportStrategy(
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromExtractors([
-        (req: Request) => {
-          // console.log('req.cookies.refreshToken:', req?.cookies?.refreshToken);
-          return req?.cookies?.refreshToken;
+        (req: Request): string | null => {
+          const cookies = req?.cookies as Record<string, unknown> | undefined;
+          const token = cookies?.refreshToken;
+          return typeof token === 'string' ? token : null;
         },
       ]),
-      secretOrKey: confgService.getOrThrow<string>('REFRESH_SECRET') ?? '',
+      secretOrKey: confgService.getOrThrow<string>('REFRESH_SECRET'),
       ignoreExpiration: false,
       passReqToCallback: true,
     });
@@ -32,8 +33,12 @@ export class JwtRefreshStrategy extends PassportStrategy(
     req: Request,
     payload: { sub: string; type: string },
   ): Promise<RefreshStrategyResult> {
-    const refreshToken = req.cookies.refreshToken as string;
-    if (!refreshToken) {
+    if (payload.type !== 'refresh') {
+      throw new UnauthorizedException('Invalid token type');
+    }
+    const cookies = req.cookies as Record<string, unknown> | undefined;
+    const refreshToken = cookies?.refreshToken;
+    if (typeof refreshToken !== 'string' || !refreshToken) {
       throw new UnauthorizedException('Invalid refresh token');
     }
     const userWithToken = await this.authService.findUserByIdWithToken(

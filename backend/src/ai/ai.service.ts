@@ -1,5 +1,12 @@
 import { GoogleGenAI } from '@google/genai';
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadGatewayException,
+  HttpException,
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 @Injectable()
@@ -15,46 +22,78 @@ export class AiService {
     const apiKey = confgService.getOrThrow<string>('GEM_API_KEY');
     this.ai = new GoogleGenAI({ apiKey });
   }
+
+  private extractErrorInfo(error: unknown): {
+    status?: number;
+    message: string;
+  } {
+    if (error && typeof error === 'object') {
+      const errObj = error as { status?: unknown; message?: unknown };
+      return {
+        status: typeof errObj.status === 'number' ? errObj.status : undefined,
+        message:
+          typeof errObj.message === 'string'
+            ? errObj.message
+            : JSON.stringify(errObj),
+      };
+    }
+    return { message: String(error) };
+  }
+
   private async retryOperation<T>(
-    operation: () => Promise<T>,
+    operation: (model: string) => Promise<T>,
     retries: number = 3,
     delay: number = 1500,
+    modelIndex: number = 0,
   ): Promise<T> {
+    const model = this.modelCascade[modelIndex];
     try {
-      return await operation();
-    } catch (error: any) {
-      console.log(`error in catch aiService: ${error}`);
-      const isOverLoaded =
-        error?.status === 503 || error?.message?.includes('high demand');
+      return await operation(model);
+    } catch (error: unknown) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+      const { status, message } = this.extractErrorInfo(error);
+      this.logger.warn(
+        `Gemini request failed on model ${model} (status=${status ?? 'unknown'}): ${message}`,
+      );
 
-      if (retries > 0 && isOverLoaded) {
-        this.logger.warn(
-          `Gemini model overloaded (503). Retrying in ${delay}ms... (${retries} attempts left)`,
+      const isOverloaded = status === 503 || message.includes('high demand');
+      const isRateLimited = status === 429;
+
+      if (isOverloaded || isRateLimited) {
+        if (retries > 0) {
+          this.logger.warn(
+            `Gemini ${isRateLimited ? 'rate limited (429)' : 'overloaded (503)'}. Retrying in ${delay}ms... (${retries} attempts left)`,
+          );
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          return this.retryOperation(
+            operation,
+            retries - 1,
+            delay * 2,
+            modelIndex,
+          );
+        }
+        if (modelIndex + 1 < this.modelCascade.length) {
+          const nextModel = this.modelCascade[modelIndex + 1];
+          this.logger.warn(`Switching to next model in cascade: ${nextModel}`);
+          return this.retryOperation(operation, 2, 1500, modelIndex + 1);
+        }
+        throw new ServiceUnavailableException(
+          'AI extraction service is currently unavailable. Please try again later.',
         );
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        return this.retryOperation(operation, retries - 1, delay * 2);
       }
-      if (error?.status === 429) {
-        this.logger.warn(
-          `Gemini model rate limited or quota exceeded (429). Retrying in ${delay}ms... (${retries} attempts left)`,
-        );
-        await new Promise((resolve) => setTimeout(resolve, delay));
-        return this.retryOperation(operation, retries - 1, delay * 2);
-      }
-      if (retries < 0 && this.modelCascade.length > 0) {
-        this.logger.log(
-          `Switching to next model in cascade: ${this.modelCascade[0]}`,
-        );
-        this.modelCascade.shift();
-        return this.retryOperation(operation, retries, delay);
-      }
-      throw new Error(error);
+
+      throw new BadGatewayException(
+        'Failed to extract job information from screenshot.',
+      );
     }
   }
+
   async extractingInfoFromScreenshot(
     buffer: Buffer,
     mimetype: string = 'image/jpg',
-  ) {
+  ): Promise<Record<string, unknown>> {
     const imagePart = {
       inlineData: {
         data: buffer.toString('base64'),
@@ -82,12 +121,29 @@ export class AiService {
     "sourceBoard": "linkedin|indeed|glassdoor|other|unknown"
     }
     If a field is not visible in the screenshot, return null for that field.`;
-    return this.retryOperation(async () => {
+    return this.retryOperation(async (model) => {
       const response = await this.ai.models.generateContent({
-        model: 'gemini-3.8-flash',
+        model,
         contents: [imagePart, { text: prompt }],
+        config: {
+          responseMimeType: 'application/json',
+        },
       });
-      return response.text || {};
+      const rawText = response.text?.trim();
+      if (!rawText) {
+        return {};
+      }
+      const cleaned = rawText
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '');
+      try {
+        return JSON.parse(cleaned) as Record<string, unknown>;
+      } catch {
+        this.logger.error(`Invalid JSON returned from Gemini: ${rawText}`);
+        throw new UnprocessableEntityException(
+          'Could not parse extracted job information.',
+        );
+      }
     });
   }
 }

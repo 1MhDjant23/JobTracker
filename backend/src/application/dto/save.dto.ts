@@ -1,11 +1,15 @@
 import {
+  IsArray,
   IsDateString,
+  IsEmail,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
   MinLength,
 } from 'class-validator';
 import { ApplicationStatus, JobType } from '../../../generated/prisma/enums';
@@ -42,71 +46,70 @@ export class SaveApplicationDto {
   @MaxLength(60, { message: 'Location too long.' })
   location!: string;
 
-  @IsString()
+  @IsEmail({}, { message: 'Invalid company email.' })
   @IsOptional()
-  @MinLength(10, { message: 'Company email must be at least 10 characters.' })
-  @MaxLength(30, { message: 'Company email too long.' })
-  companyEmail!: string;
+  @MaxLength(100, { message: 'Company email too long.' })
+  companyEmail?: string;
 
   @IsString()
   @IsOptional()
-  @MinLength(10, { message: 'Phone number must be at least 10 characters.' })
-  @MaxLength(15, { message: 'Phone number too long.' })
-  phone!: string;
+  @MinLength(7, { message: 'Phone number must be at least 7 characters.' })
+  @MaxLength(25, { message: 'Phone number too long.' })
+  phone?: string;
 
   @IsString()
   @IsOptional()
-  @MinLength(10, { message: 'Website must be at least 10 characters.' })
-  @MaxLength(60, { message: 'Website too long.' })
-  website!: string;
+  @MinLength(4, { message: 'Website must be at least 4 characters.' })
+  @MaxLength(500, { message: 'Website too long.' })
+  website?: string;
 
   @IsEnum(JobType, { message: 'Invalid job type.' })
-  jobType!: JobType;
-
-  @IsString()
   @IsOptional()
-  @MinLength(10, { message: 'Posted date must be at least 10 characters.' })
-  @MaxLength(30, { message: 'Posted date too long.' })
-  postedAt!: string;
+  jobType?: JobType;
 
-  @IsString()
+  @IsDateString({}, { message: 'Posted date must be a valid ISO date string.' })
   @IsOptional()
-  @MinLength(10, { message: 'Deadline must be at least 10 characters.' })
-  @MaxLength(30, { message: 'Deadline too long.' })
-  deadline!: string;
+  postedAt?: string;
 
+  @IsDateString({}, { message: 'Deadline must be a valid ISO date string.' })
+  @IsOptional()
+  deadline?: string;
+
+  @IsArray()
   @IsString({ each: true })
   @IsOptional()
-  requirements!: string[];
+  requirements?: string[];
 
   @IsString()
   @IsOptional()
   @MinLength(2, { message: 'Source board must be at least 2 characters.' })
-  @MaxLength(30, { message: 'Source board too long.' })
-  sourceBoard!: string;
+  @MaxLength(50, { message: 'Source board too long.' })
+  sourceBoard?: string;
 
   @IsNumber()
   @IsOptional()
-  @MinLength(0, { message: 'Salary min must be at least 0.' })
-  @MaxLength(1000000, { message: 'Salary min too high.' })
-  salaryMin!: number;
+  @Min(0, { message: 'Salary min must be at least 0.' })
+  @Max(10000000, { message: 'Salary min too high.' })
+  salaryMin?: number;
 
   @IsNumber()
   @IsOptional()
-  @MinLength(0, { message: 'Salary min must be at least 0.' })
-  @MaxLength(1000000, { message: 'Salary max too high.' })
-  salaryMax!: number;
+  @Min(0, { message: 'Salary max must be at least 0.' })
+  @Max(10000000, { message: 'Salary max too high.' })
+  salaryMax?: number;
   // field managed by user, not extracted from screenshot
   @IsEnum(ApplicationStatus, { message: 'Invalid application status.' })
-  status!: ApplicationStatus;
+  @IsOptional()
+  status?: ApplicationStatus;
 
   @IsDateString()
   @IsOptional()
-  appliedAt!: string;
+  appliedAt?: string;
 
   @IsString()
   @IsOptional()
-  notes!: string;
+  @MaxLength(5000, { message: 'Notes too long.' })
+  notes?: string;
 }
 
 export class UpdateApplicationDto extends PartialType(SaveApplicationDto) {}

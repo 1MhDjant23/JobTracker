@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { memoryStorage } from 'multer';
 
 const multerOptions = {
@@ -7,7 +8,7 @@ const multerOptions = {
     files: 3,
   },
   fileFilter: (
-    req: Express.Request,
+    _req: Express.Request,
     file: Express.Multer.File,
     cb: (error: Error | null, acceptFile: boolean) => void,
   ) => {
@@ -17,9 +18,13 @@ const multerOptions = {
       'image/jpg',
       'image/png',
     ]);
-    console.log('mimetype: ', file.mimetype);
     if (!allowedMimeTypes.has(file.mimetype)) {
-      return cb(new Error('Only image files are allowed!'), false);
+      return cb(
+        new BadRequestException(
+          'Only image files (jpeg, jpg, png, webp) are allowed!',
+        ),
+        false,
+      );
     }
     cb(null, true);
   },

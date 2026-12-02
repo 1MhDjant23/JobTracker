@@ -1,9 +1,5 @@
 import { createParamDecorator, ExecutionContext } from '@nestjs/common';
-import {
-  AccessStrategyResult,
-  AuthenticatedRequest,
-  RefreshStrategyResult,
-} from 'src/auth/auth.types';
+import { AuthenticatedRequest } from 'src/auth/auth.types';
 
 type CurrentUserProperty = string;
 

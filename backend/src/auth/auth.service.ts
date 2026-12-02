@@ -1,5 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-call */
-/* eslint-disable @typescript-eslint/no-unsafe-assignment */
 import {
   ConflictException,
   Injectable,
@@ -43,9 +41,11 @@ export class AuthService {
     if (!user) {
       throw new UnauthorizedException('Invalid Credentials');
     }
-    try {
-      await bcrypt.compare(dto.password, user.hashedPassword);
-    } catch {
+    const isPasswordValid = await bcrypt.compare(
+      dto.password,
+      user.hashedPassword,
+    );
+    if (!isPasswordValid) {
       throw new UnauthorizedException('Invalid credentials');
     }
     const { accessToken, refreshToken } = this.generateTokens({
@@ -156,11 +156,14 @@ export class AuthService {
   async findUserByIdWithToken(userId: string): Promise<UserWithToken | null> {
     return await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { refreshTokens: true },
+      include: {
+        refreshTokens: {
+          where: { revoked: false },
+        },
+      },
     });
   }
   async findUserByUsername(username: string): Promise<PrismaUser | null> {
-    console.log('Finding user by username:', username);
     return await this.prisma.user.findUnique({
       where: {
         username: username,
